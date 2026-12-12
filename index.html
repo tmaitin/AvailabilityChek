@@ -194,6 +194,17 @@ function loadStore(){try{var v=localStorage.getItem("js_resp");if(v)return JSON.
 function saveStore(s){mem=s;try{localStorage.setItem("js_resp",JSON.stringify(s))}catch(e){}}
 function loadLocal(){var s=loadStore();resp=Object.keys(s).map(function(k){return Object.assign({},s[k],{id:k})});if(tab==="results")renderResults()}
 function validMap(){var v={};slots().forEach(function(m){cfg.days.forEach(function(d){if(!blocked(d,m))v[key(d,m)]=1})});return v}
+var WEB3_KEY="0f177340-c1af-42d4-ba49-020e49c34322";
+function summarize(arr){
+  var set=new Set(arr),base=cfg.startHour*60,n=slots().length,lines=[];
+  try{lines.push("Time zone: "+Intl.DateTimeFormat().resolvedOptions().timeZone)}catch(e){}
+  cfg.days.forEach(function(d){var runs=[],st=null;
+    for(var i=0;i<=n;i++){var on=i<n&&set.has(key(d,base+i*15));
+      if(on&&st===null)st=i;
+      if(!on&&st!==null){runs.push(tfmt(base+st*15)+" - "+tfmt(base+i*15));st=null}}
+    lines.push(parse(d).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+": "+(runs.join(", ")||"none"))});
+  return lines.join("\n");
+}
 function encode(name,arr){
   var set=new Set(arr),base=cfg.startHour*60,n=slots().length;
   var parts=cfg.days.map(function(d){var s="";for(var i=0;i<n;i+=4){var v=0;for(var j=0;j<4;j++){if(set.has(key(d,base+(i+j)*15)))v|=(8>>j)}s+=v.toString(16)}return s});
@@ -209,13 +220,21 @@ $("#save").onclick=function(){
   var name=$("#nm").value.trim().replace(/\|/g,"-"),st=$("#st");
   if(!name){st.textContent="Please enter your name first.";return}
   var v=validMap(),arr=Array.from(mine).filter(function(k){return v[k]});
-  $("#codeBox").hidden=false;$("#code").value=encode(name,arr);dirty=false;
-  st.textContent="Almost done: copy the code below and send it to the organizer.";
+  var code=encode(name,arr);$("#code").value=code;dirty=false;
+  if(!WEB3_KEY){$("#codeBox").hidden=false;st.textContent="Almost done: copy the code below and send it to the organizer.";return}
+  st.textContent="Submitting…";$("#save").disabled=true;
+  fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({access_key:WEB3_KEY,subject:"Availability: "+name,from_name:name,name:name,message:summarize(arr)+"\n\nCode (paste into Import responses):\n"+code})})
+  .then(function(r){return r.json()}).then(function(j){
+    $("#save").disabled=false;
+    if(j&&j.success){st.textContent="Submitted. Thank you! You can edit and resubmit if your availability changes."}
+    else throw new Error("fail");
+  }).catch(function(){$("#save").disabled=false;$("#codeBox").hidden=false;st.textContent="Couldn’t send automatically. Please copy the code below and email it to the organizer."});
+  return;
   if(uid&&db){db.doc("responses/"+uid).set({name:name,slots:arr,updated:Date.now()}).then(function(){st.textContent="Saved. You can also send the code below if asked."}).catch(function(){})}
 };
 $("#copy").onclick=function(){var t=$("#code");t.select();try{navigator.clipboard.writeText(t.value)}catch(e){try{document.execCommand("copy")}catch(e2){}}$("#st").textContent="Code copied. Send it to the organizer by email or text."};
 $("#impGo").onclick=function(){
-  var lines=$("#imp").value.split(/\n/).filter(function(l){return l.trim()}),ok=0,bad=0,jobs=[];
+  var lines=($("#imp").value.match(/JS1\|\S+/g)||[]),ok=0,bad=0,jobs=[];
   lines.forEach(function(l){var r=null;try{r=decode(l)}catch(e){}
     if(!r||!r.name){bad++;return}
     var id="imp_"+(r.name.toLowerCase().replace(/[^a-z0-9]/g,"")||"x");
