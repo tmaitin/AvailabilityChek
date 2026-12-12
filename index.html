@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Availability Scheduler</title>
+<meta name="claude:search" content="A when2meet-style scheduling poll. People enter their name and drag across a weekly grid to mark the times they are available; the organizer sees a heatmap of overlapping availability and who is free in each slot. Useful for coordinating meetings, interviews or job shadowing sessions.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f7f6f3;--surface:#fff;--text:#1f2328;--muted:#666d76;--line:#d9d9d4;--accent:#2f6f5e;--accent-text:#fff;--sel:#2f6f5e;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17191c;--surface:#202327;--text:#e8e8e6;--muted:#9aa1aa;--line:#363a40;--accent:#4fae96;--accent-text:#0d1512;--sel:#4fae96;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17191c;--surface:#202327;--text:#e8e8e6;--muted:#9aa1aa;--line:#363a40;--accent:#4fae96;--accent-text:#0d1512;--sel:#4fae96;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 16px;white-space:pre-wrap}
+.tabs{display:flex;gap:6px;margin:12px 0 16px;flex-wrap:wrap}
+.tabs button,.btn{font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer}
+.tabs button.on,.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+input,textarea{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+input[type=checkbox]{width:auto;margin-right:6px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
+.hint{color:var(--muted);font-size:.85rem;margin:6px 0 10px}
+.scroll{overflow-x:auto;padding-bottom:4px}
+.grid{display:grid;gap:2px;user-select:none;-webkit-user-select:none;min-width:max-content}
+.hd{font-size:.78rem;text-align:center;color:var(--muted);padding:4px 2px;cursor:pointer;position:sticky;top:0;background:var(--bg)}
+.hd b{display:block;color:var(--text)}
+.tl{font-size:.72rem;color:var(--muted);text-align:right;padding-right:6px;cursor:pointer;height:16px;line-height:16px;min-width:58px}
+.cell{height:16px;min-width:64px;border:1px solid var(--line);border-radius:3px;background:var(--surface);touch-action:none}
+.cell.sel{background:var(--sel);border-color:var(--sel)}
+.cell.blk{background:#000;border-color:#000;cursor:not-allowed}
+.cell.hl{outline:2px solid var(--text);outline-offset:-2px}
+.res .cell{touch-action:auto;cursor:pointer}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.status{color:var(--muted);font-size:.9rem}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:600px){.cols{grid-template-columns:1fr}}
+ul{margin:6px 0 0;padding-left:18px}
+.legend{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted);margin-bottom:8px}
+.legend i{display:inline-block;width:90px;height:10px;border-radius:4px;background:linear-gradient(90deg,var(--surface),var(--accent));border:1px solid var(--line)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Availability</h1>
+  <p class="sub" id="desc"></p>
+  <div class="tabs" id="tabs" hidden>
+    <button data-t="mine">Your availability</button>
+    <button data-t="results">Group results</button>
+  </div>
+  <div id="msg" class="card" hidden></div>
+
+  <section id="v-mine" hidden>
+    <div class="card">
+      <label for="nm">Your name</label>
+      <input id="nm" maxlength="60" autocomplete="name" placeholder="First and last name">
+      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day or a time label to toggle the whole column or row. Times are shown in your local time zone.</p>
+      <div class="scroll"><div id="g-mine" class="grid"></div></div>
+      <div class="bar">
+        <button class="btn primary" id="save">Submit availability</button>
+        <button class="btn" id="clr">Clear all</button>
+        <span class="status" id="st"></span>
+        <div id="codeBox" hidden style="width:100%"><label for="code">Your response code: copy it and send it to the organizer</label><textarea id="code" rows="3" readonly></textarea><div class="bar"><button class="btn primary" id="copy">Copy code</button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-results" hidden>
+    <div class="card">
+      <details style="margin-bottom:12px"><summary>Import responses</summary><p class="hint">Paste the response codes people send you, one per line. Re-importing the same name replaces their earlier answer. Responses are stored only in this browser, so keep the original codes.</p><textarea id="imp" rows="3"></textarea><div class="bar"><button class="btn" id="impGo">Import</button><span class="status" id="impSt"></span></div></details>
+      <div class="legend">Fewer <i></i> More people available</div>
+      <div class="cols">
+        <div class="scroll"><div id="g-res" class="grid res"></div></div>
+        <div>
+          <b id="d-head">Select a time slot</b>
+          <div id="d-body" class="hint">Tap a cell to see who is available.</div>
+          <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+          <b>Best overlaps</b>
+          <ul id="best"></ul>
+          <b style="display:block;margin-top:14px">Responses (<span id="rc">0</span>)</b>
+          <ul id="people"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-setup" hidden>
+    <div class="card">
+      <label for="s-title">Title</label>
+      <input id="s-title" maxlength="100" placeholder="Job shadowing: host availability">
+      <label for="s-desc">Instructions for participants</label>
+      <textarea id="s-desc" rows="3" maxlength="500" placeholder="Please mark every time you could host a student for a 30-minute conversation."></textarea>
+      <div class="row">
+        <div><label for="s-start">First day</label><input type="date" id="s-start"></div>
+        <div><label for="s-n">Number of days</label><input type="number" id="s-n" min="1" max="21" value="5"></div>
+      </div>
+      <div class="row">
+        <div><label for="s-h1">Earliest time</label><input type="number" id="s-h1" min="0" max="23" value="8"></div>
+        <div><label for="s-h2">Latest time (end of day, hour)</label><input type="number" id="s-h2" min="1" max="24" value="17"></div>
+      </div>
+      <label><input type="checkbox" id="s-wk" checked>Skip weekends</label>
+      <div class="bar"><button class="btn primary" id="s-save">Save setup</button><span class="status" id="s-st"></span></div>
+      <p class="hint">Hours are 24-hour numbers (for example 17 means 5:00 PM). Changing dates later keeps existing responses for dates that remain.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var db=null,user=null,uid=null,isAdmin=false,cfg=null,cfgSig="",mine=new Set(),resp=[],tab="mine",respUnsub=null,loaded=false,dirty=false,selKey=null;
+
+function show(msg){var m=$("#msg");m.textContent=msg;m.hidden=!msg}
+function pad(n){return n<10?"0"+n:""+n}
+function iso(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function parse(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2],12)}
+function tfmt(min){var h=Math.floor(min/60),m=min%60,ap=h>=12&&h<24?"PM":"AM";var hh=h%12;if(hh===0)hh=12;return hh+":"+pad(m)+" "+ap}
+function slots(){var a=[];if(!cfg)return a;for(var m=cfg.startHour*60;m<cfg.endHour*60;m+=15)a.push(m);return a}
+function key(d,m){return d+"|"+m}
+var DEFAULT={title:"Job Shadowing: Host Availability",desc:"Please mark every time you could meet with a student. Black times are already taken.",days:["2027-01-04","2027-01-05","2027-01-06","2027-01-07"],startHour:9,endHour:17,startDate:"2027-01-04",n:4,skipWeekends:true,blocked:{"2027-01-04":[[540,660],[840,1020]],"2027-01-05":[[780,840]],"2027-01-06":[[540,750]],"2027-01-07":[[600,660],[780,1020]]}};
+function blocked(d,m){var r=DEFAULT.blocked[d]||[];return r.some(function(x){return m>=x[0]&&m<x[1]})}
+
+function buildGrid(el,paint){
+  el.textContent="";
+  if(!cfg)return;
+  var ts=slots(),days=cfg.days;
+  el.style.gridTemplateColumns="58px repeat("+days.length+",minmax(64px,1fr))";
+  el.appendChild(document.createElement("div"));
+  days.forEach(function(d){
+    var h=document.createElement("div");h.className="hd";h.dataset.day=d;
+    var dt=parse(d);
+    var b=document.createElement("b");b.textContent=dt.toLocaleDateString(undefined,{weekday:"short"});
+    h.appendChild(b);h.appendChild(document.createTextNode(dt.toLocaleDateString(undefined,{month:"short",day:"numeric"})));
+    el.appendChild(h);
+  });
+  ts.forEach(function(m){
+    var l=document.createElement("div");l.className="tl";l.dataset.min=m;
+    l.textContent=(m%60===0)?tfmt(m):"";
+    el.appendChild(l);
+    days.forEach(function(d){
+      var c=document.createElement("div");c.className="cell";c.dataset.k=key(d,m);c.dataset.d=d;c.dataset.m=m;if(blocked(d,m))c.classList.add("blk");
+      el.appendChild(c);
+    });
+  });
+}
+
+/* ---------- edit grid ---------- */
+var gm=$("#g-mine"),painting=false,paintOn=true;
+function applyCell(c){
+  if(!c||!c.dataset||!c.dataset.k||!gm.contains(c)||c.classList.contains("blk"))return;
+  var k=c.dataset.k;
+  if(paintOn)mine.add(k);else mine.delete(k);
+  c.classList.toggle("sel",paintOn);dirty=true;$("#st").textContent="";
+}
+function cellAt(e){var el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.classList&&el.classList.contains("cell")?el:null}
+gm.addEventListener("pointerdown",function(e){
+  var c=e.target.closest(".cell");
+  if(c){e.preventDefault();painting=true;paintOn=!mine.has(c.dataset.k);applyCell(c);return}
+  var hd=e.target.closest(".hd");
+  if(hd){toggleGroup(function(x){return x.dataset.d===hd.dataset.day});return}
+  var tl=e.target.closest(".tl");
+  if(tl){toggleGroup(function(x){return x.dataset.m===tl.dataset.min})}
+});
+gm.addEventListener("pointermove",function(e){if(painting){var c=cellAt(e);if(c)applyCell(c)}});
+window.addEventListener("pointerup",function(){painting=false});
+window.addEventListener("pointercancel",function(){painting=false});
+function toggleGroup(fn){
+  var cs=Array.prototype.filter.call(gm.querySelectorAll(".cell"),function(x){return fn(x)&&!x.classList.contains("blk")});
+  var all=cs.every(function(c){return mine.has(c.dataset.k)});
+  paintOn=!all;cs.forEach(applyCell);
+}
+function paintMine(){
+  Array.prototype.forEach.call(gm.querySelectorAll(".cell"),function(c){c.classList.toggle("sel",mine.has(c.dataset.k))});
+}
+
+$("#clr").onclick=function(){mine.clear();dirty=true;paintMine()};
+$("#save").onclick=function(){
+  var name=$("#nm").value.trim(),st=$("#st");
+  if(!uid){st.textContent="You need to be signed in to save.";return}
+  if(!name){st.textContent="Please enter your name first.";return}
+  var valid={};slots().forEach(function(m){cfg.days.forEach(function(d){if(!blocked(d,m))valid[key(d,m)]=1})});
+  var arr=Array.from(mine).filter(function(k){return valid[k]});
+  st.textContent="Saving…";
+  db.doc("responses/"+uid).set({name:name,slots:arr,updated:Date.now()}).then(function(){dirty=false;st.textContent="Saved. You can come back and edit any time."}).catch(function(e){st.textContent="Could not save: "+((e&&e.message)||"permission denied")+". Ask the organizer for contributor access."});
+};
+
+var mem={};
+function loadStore(){try{var v=localStorage.getItem("js_resp");if(v)return JSON.parse(v)||{}}catch(e){}return mem}
+function saveStore(s){mem=s;try{localStorage.setItem("js_resp",JSON.stringify(s))}catch(e){}}
+function loadLocal(){var s=loadStore();resp=Object.keys(s).map(function(k){return Object.assign({},s[k],{id:k})});if(tab==="results")renderResults()}
+function validMap(){var v={};slots().forEach(function(m){cfg.days.forEach(function(d){if(!blocked(d,m))v[key(d,m)]=1})});return v}
+function encode(name,arr){
+  var set=new Set(arr),base=cfg.startHour*60,n=slots().length;
+  var parts=cfg.days.map(function(d){var s="";for(var i=0;i<n;i+=4){var v=0;for(var j=0;j<4;j++){if(set.has(key(d,base+(i+j)*15)))v|=(8>>j)}s+=v.toString(16)}return s});
+  return "JS1|"+encodeURIComponent(name)+"|"+parts.join(",");
+}
+function decode(line){
+  var p=line.trim().split("|");if(p[0]!=="JS1"||p.length<3)return null;
+  var name=decodeURIComponent(p[1]),parts=p[2].split(","),base=cfg.startHour*60,v=validMap(),out=[];
+  cfg.days.forEach(function(d,di){var s=parts[di]||"";for(var i=0;i<s.length;i++){var x=parseInt(s[i],16)||0;for(var j=0;j<4;j++){if(x&(8>>j)){var k=key(d,base+(i*4+j)*15);if(v[k])out.push(k)}}}});
+  return {name:name,slots:out};
+}
+$("#save").onclick=function(){
+  var name=$("#nm").value.trim().replace(/\|/g,"-"),st=$("#st");
+  if(!name){st.textContent="Please enter your name first.";return}
+  var v=validMap(),arr=Array.from(mine).filter(function(k){return v[k]});
+  $("#codeBox").hidden=false;$("#code").value=encode(name,arr);dirty=false;
+  st.textContent="Almost done: copy the code below and send it to the organizer.";
+  if(uid&&db){db.doc("responses/"+uid).set({name:name,slots:arr,updated:Date.now()}).then(function(){st.textContent="Saved. You can also send the code below if asked."}).catch(function(){})}
+};
+$("#copy").onclick=function(){var t=$("#code");t.select();try{navigator.clipboard.writeText(t.value)}catch(e){try{document.execCommand("copy")}catch(e2){}}$("#st").textContent="Code copied. Send it to the organizer by email or text."};
+$("#impGo").onclick=function(){
+  var lines=$("#imp").value.split(/\n/).filter(function(l){return l.trim()}),ok=0,bad=0,jobs=[];
+  lines.forEach(function(l){var r=null;try{r=decode(l)}catch(e){}
+    if(!r||!r.name){bad++;return}
+    var id="imp_"+(r.name.toLowerCase().replace(/[^a-z0-9]/g,"")||"x");
+    var store=loadStore();store[id]={name:r.name,slots:r.slots};ok++;saveStore(store)});
+  Promise.all(jobs).then(function(){loadLocal();$("#impSt").textContent="Imported "+ok+(bad?", skipped "+bad+" unreadable":"")+".";$("#imp").value=""}).catch(function(){$("#impSt").textContent="Import failed."});
+};
+
+/* ---------- results ---------- */
+var gr=$("#g-res");
+function renderResults(){
+  if(!cfg)return;
+  var total=resp.length,counts={};
+  resp.forEach(function(r){(r.slots||[]).forEach(function(k){counts[k]=(counts[k]||0)+1})});
+  Array.prototype.forEach.call(gr.querySelectorAll(".cell"),function(c){
+    var n=counts[c.dataset.k]||0,p=total?Math.round(n/total*100):0;
+    c.style.background=n?"color-mix(in srgb, var(--accent) "+Math.max(p,12)+"%, var(--surface))":"";
+    c.title=n+" of "+total+" available";
+    c.classList.toggle("hl",c.dataset.k===selKey);
+  });
+  var best=Object.keys(counts).sort(function(a,b){return counts[b]-counts[a]||(a<b?-1:1)}).slice(0,6);
+  var ul=$("#best");ul.textContent="";
+  if(!best.length){var li=document.createElement("li");li.textContent="No responses yet.";ul.appendChild(li)}
+  best.forEach(function(k){
+    var p=k.split("|"),li=document.createElement("li");
+    li.textContent=parse(p[0]).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})+", "+tfmt(+p[1])+" ("+counts[k]+" of "+total+")";
+    li.style.cursor="pointer";li.onclick=function(){selKey=k;renderResults();detail()};
+    ul.appendChild(li);
+  });
+  $("#rc").textContent=total;
+  var pl=$("#people");pl.textContent="";
+  resp.slice().sort(function(a,b){return (a.name||"").localeCompare(b.name||"")}).forEach(function(r){
+    var li=document.createElement("li");li.textContent=(r.name||"Unnamed")+" ("+(r.slots||[]).length*15+" min total)";
+    var rb=document.createElement("button");rb.textContent="remove";rb.className="btn";rb.style.cssText="margin-left:8px;padding:0 8px;font-size:.75rem";
+    rb.onclick=function(){if(rb.dataset.a){var s=loadStore();delete s[r.id];saveStore(s);loadLocal()}else{rb.dataset.a=1;rb.textContent="sure?"}};li.appendChild(rb);
+    pl.appendChild(li);
+  });
+  detail();
+}
+function detail(){
+  var h=$("#d-head"),b=$("#d-body");
+  if(!selKey){h.textContent="Select a time slot";b.textContent="Tap a cell to see who is available.";return}
+  var p=selKey.split("|");
+  h.textContent=parse(p[0]).toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})+", "+tfmt(+p[1]);
+  var yes=[],no=[];
+  resp.forEach(function(r){((r.slots||[]).indexOf(selKey)>=0?yes:no).push(r.name||"Unnamed")});
+  b.textContent="";
+  [["Available ("+yes.length+")",yes],["Not available ("+no.length+")",no]].forEach(function(g){
+    var s=document.createElement("div");s.style.marginTop="6px";
+    var t=document.createElement("b");t.textContent=g[0];s.appendChild(t);
+    var u=document.createElement("ul");
+    if(!g[1].length){var li=document.createElement("li");li.textContent="None";u.appendChild(li)}
+    g[1].forEach(function(n){var li=document.createElement("li");li.textContent=n;u.appendChild(li)});
+    s.appendChild(u);b.appendChild(s);
+  });
+}
+gr.addEventListener("click",function(e){var c=e.target.closest(".cell");if(c){selKey=c.dataset.k;renderResults()}});
+
+/* ---------- setup ---------- */
+$("#s-save").onclick=function(){
+  var st=$("#s-st"),s=$("#s-start").value,n=Math.max(1,Math.min(21,+$("#s-n").value||1));
+  var h1=+$("#s-h1").value,h2=+$("#s-h2").value,wk=$("#s-wk").checked;
+  if(!s){st.textContent="Pick a first day.";return}
+  if(!(h1>=0&&h2<=24&&h2>h1)){st.textContent="Latest time must be after earliest time.";return}
+  var d=parse(s),days=[],guard=0;
+  while(days.length<n&&guard++<120){var w=d.getDay();if(!(wk&&(w===0||w===6)))days.push(iso(d));d.setDate(d.getDate()+1)}
+  st.textContent="Saving…";
+  db.doc("config/main").set({title:$("#s-title").value.trim()||"Availability",desc:$("#s-desc").value.trim(),days:days,startHour:h1,endHour:h2,startDate:s,n:n,skipWeekends:wk})
+   .then(function(){st.textContent="Saved. Share this page's link with participants (they need contributor access to submit).";setTab("mine")})
+   .catch(function(e){st.textContent="Could not save: "+((e&&e.message)||"error")});
+};
+function fillSetup(){
+  if(!cfg)return;
+  $("#s-title").value=cfg.title||"";$("#s-desc").value=cfg.desc||"";$("#s-start").value=cfg.startDate||cfg.days[0];
+  $("#s-n").value=cfg.n||cfg.days.length;$("#s-h1").value=cfg.startHour;$("#s-h2").value=cfg.endHour;$("#s-wk").checked=cfg.skipWeekends!==false;
+}
+
+/* ---------- tabs / render ---------- */
+function setTab(t){
+  tab=t;
+  ["mine","results","setup"].forEach(function(x){$("#v-"+x).hidden=(x!==t)||(x!=="mine"&&!isAdmin)});
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"),function(b){b.classList.toggle("on",b.dataset.t===t)});
+  if(t==="results")renderResults();
+}
+$("#tabs").addEventListener("click",function(e){var b=e.target.closest("button");if(b)setTab(b.dataset.t)});
+
+function applyConfig(){
+  $("#tabs").hidden=!isAdmin;
+  if(!cfg){
+    $("#title").textContent="Availability";$("#desc").textContent="";
+    if(isAdmin){show("Welcome! Set the dates and hours first, then share the page.");setTab("setup")}
+    else{show("The organizer hasn't set up this schedule yet. Please check back soon.");["mine","results","setup"].forEach(function(x){$("#v-"+x).hidden=true})}
+    return;
+  }
+  show("");
+  $("#title").textContent=cfg.title||"Availability";$("#desc").textContent=cfg.desc||"";
+  buildGrid(gm,true);buildGrid(gr,false);paintMine();fillSetup();setTab(tab);
+}
+
+function start(){
+  var timer=setTimeout(function(){if(!loaded)show("Still loading… if this persists, make sure you are signed in to claude.ai and have access to this page.")},10000);
+  loaded=true;clearTimeout(timer);cfg=DEFAULT;applyConfig();
+  if(uid&&db){
+    db.doc("responses/"+uid).get().then(function(s){
+      if(s.exists&&!dirty){var d=s.data();mine=new Set(d.slots||[]);if(!$("#nm").value)$("#nm").value=d.name||"";paintMine()}
+    }).catch(function(){});
+  }
+  if(isAdmin&&!respUnsub){respUnsub=1;loadLocal()}
+  if(false&&db){
+    respUnsub=db.collection("responses").onSnapshot(function(q){
+      resp=q.docs.map(function(x){return Object.assign({},x.data(),{id:x.id})});if(tab==="results")renderResults();
+    },function(){});
+  }
+}
+
+(async function(){
+  try{
+    isAdmin=location.hash==="#organizer";
+
+    start();
+  }catch(e){show("Something went wrong loading this page.")}
+})();
+})();
+</script>
+</body>
+</html>
