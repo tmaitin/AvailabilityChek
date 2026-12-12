@@ -29,7 +29,7 @@ input[type=checkbox]{width:auto;margin-right:6px}
 .grid{display:grid;gap:2px;user-select:none;-webkit-user-select:none;min-width:max-content}
 .hd{font-size:.78rem;text-align:center;color:var(--muted);padding:4px 2px;cursor:pointer;position:sticky;top:0;background:var(--bg)}
 .hd b{display:block;color:var(--text)}
-.tl{font-size:.72rem;color:var(--muted);text-align:right;padding-right:6px;cursor:pointer;height:16px;line-height:16px;min-width:58px}
+.tl{font-size:.72rem;color:var(--muted);text-align:right;padding-right:6px;height:16px;line-height:16px;min-width:58px}
 .cell{height:16px;min-width:64px;border:1px solid var(--line);border-radius:3px;background:var(--surface);touch-action:none}
 .cell.sel{background:var(--sel);border-color:var(--sel)}
 .cell.blk{background:#000;border-color:#000;cursor:not-allowed}
@@ -59,7 +59,7 @@ ul{margin:6px 0 0;padding-left:18px}
     <div class="card">
       <label for="nm">Your name</label>
       <input id="nm" maxlength="60" autocomplete="name" placeholder="First and last name">
-      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day or a time label to toggle the whole column or row. Times are shown in your local time zone.</p>
+      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day name to toggle that whole day. Times are shown in your local time zone.</p>
       <div class="scroll"><div id="g-mine" class="grid"></div></div>
       <div class="bar">
         <button class="btn primary" id="save">Submit availability</button>
@@ -163,8 +163,6 @@ gm.addEventListener("pointerdown",function(e){
   if(c){e.preventDefault();painting=true;paintOn=!mine.has(c.dataset.k);applyCell(c);return}
   var hd=e.target.closest(".hd");
   if(hd){toggleGroup(function(x){return x.dataset.d===hd.dataset.day});return}
-  var tl=e.target.closest(".tl");
-  if(tl){toggleGroup(function(x){return x.dataset.m===tl.dataset.min})}
 });
 gm.addEventListener("pointermove",function(e){if(painting){var c=cellAt(e);if(c)applyCell(c)}});
 window.addEventListener("pointerup",function(){painting=false});
