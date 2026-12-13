@@ -60,7 +60,7 @@ ul{margin:6px 0 0;padding-left:18px}
     <div class="card">
       <label for="nm">Your name</label>
       <input id="nm" maxlength="60" autocomplete="name" placeholder="First and last name">
-      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day name to toggle that whole day. Times are shown in your local time zone.</p>
+      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day name to toggle that whole day..</p>
       <div class="scroll"><div id="g-mine" class="grid"></div></div>
       <div class="bar">
         <button class="btn primary" id="save">Submit availability</button>
@@ -93,7 +93,7 @@ ul{margin:6px 0 0;padding-left:18px}
   <section id="v-setup" hidden>
     <div class="card">
       <label for="s-title">Title</label>
-      <input id="s-title" maxlength="100" placeholder="Job shadowing: host availability">
+      <input id="s-title" maxlength="100" placeholder="Job shadowing availability">
       <label for="s-desc">Instructions for participants</label>
       <textarea id="s-desc" rows="3" maxlength="500" placeholder="Please mark every time you could host a student for a 30-minute conversation."></textarea>
       <div class="row">
@@ -123,7 +123,7 @@ function parse(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2],12)}
 function tfmt(min){var h=Math.floor(min/60),m=min%60,ap=h>=12&&h<24?"PM":"AM";var hh=h%12;if(hh===0)hh=12;return hh+":"+pad(m)+" "+ap}
 function slots(){var a=[];if(!cfg)return a;for(var m=cfg.startHour*60;m<cfg.endHour*60;m+=15)a.push(m);return a}
 function key(d,m){return d+"|"+m}
-var DEFAULT={title:"Job Shadowing: Host Availability",desc:"Please mark every time you could meet with a student. Black times are already taken.",days:["2027-01-04","2027-01-05","2027-01-06","2027-01-07"],startHour:9,endHour:17,startDate:"2027-01-04",n:4,skipWeekends:true,blocked:{"2027-01-04":[[540,660],[840,1020]],"2027-01-05":[[660,540][780,840]],"2027-01-06":[[540,750]],"2027-01-07":[[600,660],[780,1020]]}};
+var DEFAULT={title:"Job shadowing availability",desc:"Please mark every time you could meet with the student.",days:["2027-01-04","2027-01-05","2027-01-06","2027-01-07"],startHour:9,endHour:17,startDate:"2027-01-04",n:4,skipWeekends:true,blocked:{"2027-01-04":[[540,660],[840,1020]],"2027-01-05":[[660,540][780,840]],"2027-01-06":[[540,750]],"2027-01-07":[[600,660],[780,1020]]}};
 function blocked(d,m){var r=DEFAULT.blocked[d]||[];return r.some(function(x){return m>=x[0]&&m<x[1]})}
 
 function buildGrid(el,paint){
