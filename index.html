@@ -42,6 +42,7 @@ input[type=checkbox]{width:auto;margin-right:6px}
 ul{margin:6px 0 0;padding-left:18px}
 .legend{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted);margin-bottom:8px}
 .legend i{display:inline-block;width:90px;height:10px;border-radius:4px;background:linear-gradient(90deg,var(--surface),var(--accent));border:1px solid var(--line)}
+#tip{position:fixed;display:none;z-index:50;pointer-events:none;background:var(--text);color:var(--bg);padding:4px 8px;border-radius:6px;font-size:.8rem;white-space:nowrap}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -59,7 +60,7 @@ ul{margin:6px 0 0;padding-left:18px}
     <div class="card">
       <label for="nm">Your name</label>
       <input id="nm" maxlength="60" autocomplete="name" placeholder="First and last name">
-      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day name to toggle that whole day.</p>
+      <p class="hint">Click or drag across the grid to mark times you are free. Black times are unavailable. Drag over selected times to clear them. Click a day name to toggle that whole day. Times are shown in your local time zone.</p>
       <div class="scroll"><div id="g-mine" class="grid"></div></div>
       <div class="bar">
         <button class="btn primary" id="save">Submit availability</button>
@@ -122,7 +123,7 @@ function parse(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2],12)}
 function tfmt(min){var h=Math.floor(min/60),m=min%60,ap=h>=12&&h<24?"PM":"AM";var hh=h%12;if(hh===0)hh=12;return hh+":"+pad(m)+" "+ap}
 function slots(){var a=[];if(!cfg)return a;for(var m=cfg.startHour*60;m<cfg.endHour*60;m+=15)a.push(m);return a}
 function key(d,m){return d+"|"+m}
-var DEFAULT={title:"Job shadowing availability",desc:"Please mark the times you are available to meet with the student.",days:["2027-01-04","2027-01-05","2027-01-06","2027-01-07"],startHour:9,endHour:17,startDate:"2027-01-04",n:4,skipWeekends:true,blocked:{"2027-01-04":[[540,660],[840,1020]],"2027-01-05":[[540,660],[780,840]],"2027-01-06":[[540,750]],"2027-01-07":[[600,660],[780,1020]]}};
+var DEFAULT={title:"Job Shadowing: Host Availability",desc:"Please mark every time you could meet with a student. Black times are already taken.",days:["2027-01-04","2027-01-05","2027-01-06","2027-01-07"],startHour:9,endHour:17,startDate:"2027-01-04",n:4,skipWeekends:true,blocked:{"2027-01-04":[[540,660],[840,1020]],"2027-01-05":[[780,840]],"2027-01-06":[[540,750]],"2027-01-07":[[600,660],[780,1020]]}};
 function blocked(d,m){var r=DEFAULT.blocked[d]||[];return r.some(function(x){return m>=x[0]&&m<x[1]})}
 
 function buildGrid(el,paint){
@@ -165,6 +166,16 @@ gm.addEventListener("pointerdown",function(e){
   if(hd){toggleGroup(function(x){return x.dataset.d===hd.dataset.day});return}
 });
 gm.addEventListener("pointermove",function(e){if(painting){var c=cellAt(e);if(c)applyCell(c)}});
+var tip=document.createElement("div");tip.id="tip";document.body.appendChild(tip);
+function tipFor(e){var c=cellAt(e);if(!c){tip.style.display="none";return}
+  tip.textContent=parse(c.dataset.d).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})+", "+tfmt(+c.dataset.m)+(c.classList.contains("blk")?" (unavailable)":"");
+  tip.style.display="block";
+  tip.style.left=Math.max(4,Math.min(e.clientX+14,window.innerWidth-tip.offsetWidth-8))+"px";
+  tip.style.top=Math.max(4,e.clientY-34)+"px"}
+gm.addEventListener("pointermove",tipFor);
+gm.addEventListener("pointerdown",tipFor);
+gm.addEventListener("pointerleave",function(){tip.style.display="none"});
+window.addEventListener("pointerup",function(e){if(e.pointerType==="touch")tip.style.display="none"});
 window.addEventListener("pointerup",function(){painting=false});
 window.addEventListener("pointercancel",function(){painting=false});
 function toggleGroup(fn){
